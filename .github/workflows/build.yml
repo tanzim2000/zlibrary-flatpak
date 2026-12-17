@@ -1,9 +1,15 @@
 name: Build and publish the Flatpak repo
 
-# Runs when something is merged to main, or when you press "Run workflow".
+# Runs when app files change on main, or when you press "Run workflow".
+# README-only edits do NOT trigger a build.
 on:
   push:
     branches: [main]
+    paths:
+      - 'app.unofficial.ZLibrary.*'
+      - 'apply_extra.sh'
+      - 'zlibrary.sh'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 
 permissions:
@@ -15,6 +21,10 @@ permissions:
 concurrency:
   group: pages
   cancel-in-progress: false
+
+env:
+  APP_ID: app.unofficial.ZLibrary
+  REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
 
 jobs:
   build:
@@ -37,32 +47,58 @@ jobs:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: echo "$GPG_PRIVATE_KEY" | gpg --batch --import
 
+      # Read the version from the manifest, e.g. "3.3.2".
+      - name: Read the version
+        id: version
+        run: echo "version=$(python3 -I scripts/update_manifest.py version)" >> "$GITHUB_OUTPUT"
+
+      # Every run builds a brand-new repo containing ONLY the current version.
+      # Publishing it replaces the old site, so no older versions are kept.
       # Note: the vendor's .deb is NOT downloaded here. It is only fetched
       # later, on each user's own machine, when they install the Flatpak.
       - name: Build
         env:
           GPG_KEY_ID: ${{ vars.GPG_KEY_ID }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           flatpak-builder --user --force-clean --disable-rofiles-fuse \
             --install-deps-from=flathub \
             --gpg-sign="$GPG_KEY_ID" \
-            --repo=repo build-dir app.unofficial.ZLibrary.yml
+            --subject="Z-Library $VERSION" \
+            --repo=repo build-dir "$APP_ID.yml"
           flatpak build-update-repo --gpg-sign="$GPG_KEY_ID" --generate-static-deltas --prune repo
 
-      # Publish the public key and a .flatpakrepo file so users can add the
-      # repo with a single command.
-      - name: Write the .flatpakrepo file
+      # Publish the public key plus two small files for users:
+      #   zlibrary.flatpakrepo : adds this repo (then install by name)
+      #   zlibrary.flatpakref  : one-click install; GNOME Software opens it,
+      #                          adds the repo AND Flathub (for the runtime)
+      - name: Write the .flatpakrepo and .flatpakref files
         env:
           GPG_KEY_ID: ${{ vars.GPG_KEY_ID }}
-          REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          HOMEPAGE: https://github.com/${{ github.repository }}
         run: |
           gpg --export "$GPG_KEY_ID" > repo/zlibrary.gpg
+          KEY=$(base64 -w0 repo/zlibrary.gpg)
           {
             echo "[Flatpak Repo]"
             echo "Title=Z-Library (unofficial)"
             echo "Url=$REPO_URL"
-            echo "GPGKey=$(base64 -w0 repo/zlibrary.gpg)"
+            echo "Homepage=$HOMEPAGE"
+            echo "DefaultBranch=master"
+            echo "GPGKey=$KEY"
           } > repo/zlibrary.flatpakrepo
+          {
+            echo "[Flatpak Ref]"
+            echo "Name=$APP_ID"
+            echo "Branch=master"
+            echo "Title=Z-Library (unofficial)"
+            echo "Url=$REPO_URL"
+            echo "Homepage=$HOMEPAGE"
+            echo "IsRuntime=false"
+            echo "SuggestRemoteName=zlibrary"
+            echo "RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo"
+            echo "GPGKey=$KEY"
+          } > repo/zlibrary.flatpakref
 
       - uses: actions/upload-pages-artifact@v3
         with:
