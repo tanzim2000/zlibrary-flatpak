@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.unofficial.ZLibrary</id>
+  <name>Z-Library (unofficial Flatpak)</name>
+  <summary>Unofficial Flatpak wrapper for the Z-Library desktop app</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <description>
+    <p>
+      An unofficial, community-made Flatpak wrapper. It contains no copy of the
+      app: on install, Flatpak downloads the vendor's package and verifies its
+      SHA-256 hash. Not affiliated with or endorsed by the app's vendor.
+    </p>
+  </description>
+  <launchable type="desktop-id">app.unofficial.ZLibrary.desktop</launchable>
+</component>

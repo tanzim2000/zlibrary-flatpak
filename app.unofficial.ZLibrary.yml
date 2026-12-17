@@ -1,0 +1,70 @@
+# Flatpak manifest for an UNOFFICIAL wrapper around the Z-Library desktop app.
+#
+# Key idea: this file does NOT contain the app. The "extra-data" source at the
+# bottom tells Flatpak to download the vendor's .deb on the USER'S machine at
+# install time and to refuse it if its SHA-256 hash does not match.
+# That way nobody has to re-host the vendor's binary.
+
+app-id: app.unofficial.ZLibrary
+
+# The runtime is the shared set of system libraries the app runs on top of.
+# 25.08 is a current, supported Freedesktop runtime.
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+
+# The Electron base app provides "zypak", which lets Chromium-based apps
+# (like this one) run inside the Flatpak sandbox.
+base: org.electronjs.Electron2.BaseApp
+base-version: '25.08'
+
+# The launcher script that gets installed as /app/bin/zlibrary.
+command: zlibrary
+
+separate-locales: false
+
+# Sandbox permissions. Anything not listed here is DENIED.
+# Notably absent: access to your home folder, your other files, the session
+# bus (apart from the tray icon), and any devices other than the GPU.
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-download
+  - --talk-name=org.kde.StatusNotifierWatcher
+
+modules:
+  - name: zlibrary
+    buildsystem: simple
+    # Nothing here is compiled, so skip the useless ".Debug" extension.
+    build-options:
+      no-debuginfo: true
+    build-commands:
+      # "apply_extra" is a special name: Flatpak runs it once, right after
+      # downloading the extra-data file, to unpack it into /app/extra.
+      - install -Dm755 apply_extra.sh /app/bin/apply_extra
+      - install -Dm755 zlibrary.sh /app/bin/zlibrary
+      - install -Dm644 app.unofficial.ZLibrary.desktop -t /app/share/applications
+      - install -Dm644 app.unofficial.ZLibrary.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 app.unofficial.ZLibrary.svg -t /app/share/icons/hicolor/scalable/apps
+    sources:
+      - type: file
+        path: apply_extra.sh
+      - type: file
+        path: zlibrary.sh
+      - type: file
+        path: app.unofficial.ZLibrary.desktop
+      - type: file
+        path: app.unofficial.ZLibrary.metainfo.xml
+      - type: file
+        path: app.unofficial.ZLibrary.svg
+      # The vendor's package. scripts/update_manifest.py rewrites the url,
+      # sha256 and size lines below when a new version appears.
+      # Keep each of those three keys on a line of its own.
+      - type: extra-data
+        filename: z-library.deb
+        url: https://s3proxy-alp.cdn-zlib.sk/swfs_second_public_files/soft/desktop/Z-Library_3.3.2_amd64.deb
+        sha256: 62f03d46f45bb1b9abab45ba7e2a806c8fc7940ab32032c00c2316f0a88fb428
+        size: 206290152

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Z-Library (unofficial Flatpak)
+Comment=Unofficial Flatpak wrapper for the Z-Library desktop app
+Exec=zlibrary %U
+Icon=app.unofficial.ZLibrary
+Terminal=false
+Type=Application
+Categories=Utility;
+StartupWMClass=Z-Library
