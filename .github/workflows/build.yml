@@ -1,0 +1,79 @@
+name: Build and publish the Flatpak repo
+
+# Runs when something is merged to main, or when you press "Run workflow".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never run two publishes at the same time.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Flatpak tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder gnupg
+
+      # Flathub hosts the runtime and the Electron base app we build against.
+      - name: Add Flathub
+        run: flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      # The repo is signed so users' machines can check it was made by you.
+      - name: Import the signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: echo "$GPG_PRIVATE_KEY" | gpg --batch --import
+
+      # Note: the vendor's .deb is NOT downloaded here. It is only fetched
+      # later, on each user's own machine, when they install the Flatpak.
+      - name: Build
+        env:
+          GPG_KEY_ID: ${{ vars.GPG_KEY_ID }}
+        run: |
+          flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            --install-deps-from=flathub \
+            --gpg-sign="$GPG_KEY_ID" \
+            --repo=repo build-dir app.unofficial.ZLibrary.yml
+          flatpak build-update-repo --gpg-sign="$GPG_KEY_ID" --generate-static-deltas --prune repo
+
+      # Publish the public key and a .flatpakrepo file so users can add the
+      # repo with a single command.
+      - name: Write the .flatpakrepo file
+        env:
+          GPG_KEY_ID: ${{ vars.GPG_KEY_ID }}
+          REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: |
+          gpg --export "$GPG_KEY_ID" > repo/zlibrary.gpg
+          {
+            echo "[Flatpak Repo]"
+            echo "Title=Z-Library (unofficial)"
+            echo "Url=$REPO_URL"
+            echo "GPGKey=$(base64 -w0 repo/zlibrary.gpg)"
+          } > repo/zlibrary.flatpakrepo
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: repo
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
