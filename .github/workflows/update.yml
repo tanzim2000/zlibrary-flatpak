@@ -1,0 +1,43 @@
+name: Check for a new upstream version
+
+# Runs every Monday, and whenever you press "Run workflow" in the Actions tab.
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Looks for a newer .deb upstream. If it finds one, it downloads it and
+      # rewrites the url / sha256 / size lines in the manifest.
+      - name: Look for a newer upstream release
+        run: python3 -I scripts/update_manifest.py check
+
+      # The new version is NOT published straight away. A pull request is
+      # opened so you can look at it first. Merging it triggers the build.
+      - name: Open a pull request if the manifest changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "No update found."
+            exit 0
+          fi
+          VERSION=$(python3 -I scripts/update_manifest.py version)
+          BRANCH="update/$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git commit -am "Update Z-Library to $VERSION"
+          git push origin "$BRANCH"
+          gh pr create \
+            --title "Update Z-Library to $VERSION" \
+            --body "A newer upstream .deb was found. The new SHA-256 was computed by this workflow from a download, so it only proves the file did not change AFTER this moment. Review before merging; merging publishes it."
