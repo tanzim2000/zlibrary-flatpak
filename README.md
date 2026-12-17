@@ -69,7 +69,7 @@ Books you download are saved in `~/Downloads`.
 
 - **The app comes from Z-Library itself**, distributed by an individual vendor with no signature or official repository. This project can't vouch for it.
 - **The hash check proves the file is the expected one, not that it's safe.** It only ensures you get the same file this project checked.
-- **The app has its own built-in proxy and Tor clients**, and routes its traffic through servers chosen by Z-Library. This project hasn't audited the app's code.
+- This project hasn't audited the app's code.
 - Z-Library's legal status differs by country. Check yours.
 
 ## Troubleshooting
@@ -88,38 +88,6 @@ Try native Wayland:
 ```
 flatpak run --socket=wayland app.unofficial.ZLibrary --ozone-platform-hint=auto
 ```
-
-## How it works
-
-| File | Purpose |
-|---|---|
-| `app.unofficial.ZLibrary.yml` | The Flatpak recipe: sandbox permissions, plus the package URL and its hash |
-| `apply_extra.sh` | Unpacks the downloaded package on your computer |
-| `zlibrary.sh` | Starts the app |
-| `*.desktop`, `*.metainfo.xml`, `*.svg` | App menu entry, store listing, and icon (an original design, not Z-Library's logo) |
-| `scripts/update_manifest.py` | Finds new Z-Library versions |
-| `.github/workflows/` | Weekly update check, and build and publish |
-
-Tested on Fedora 45 (GNOME).
-
-<details>
-<summary><strong>For maintainers: setup and updating</strong></summary>
-
-### One-time setup
-
-1. Create a signing key with **no passphrase**, because CI can't type one:
-   ```
-   gpg --batch --passphrase '' --quick-generate-key "Z-Library Flatpak repo" rsa4096 sign never
-   gpg --list-secret-keys "Z-Library Flatpak repo"
-   gpg --armor --export-secret-keys FINGERPRINT
-   ```
-   Keep a backup of the private key somewhere safe. Never post it anywhere.
-2. **Settings → Secrets and variables → Actions:**
-   - Secret `GPG_PRIVATE_KEY`: the armored private key.
-   - Variable `GPG_KEY_ID`: the key's fingerprint.
-3. **Settings → Pages:** set Source to **GitHub Actions**.
-4. **Settings → Actions → General:** tick **Allow GitHub Actions to create and approve pull requests**.
-5. **Actions → Build and publish the Flatpak repo → Run workflow.**
 
 ### Updates
 
