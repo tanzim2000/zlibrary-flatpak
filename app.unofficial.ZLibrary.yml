@@ -65,6 +65,6 @@ modules:
       # Keep each of those three keys on a line of its own.
       - type: extra-data
         filename: z-library.deb
-        url: https://s3proxy-alp.cdn-zlib.sk/swfs_second_public_files/soft/desktop/Z-Library_3.3.2_amd64.deb
-        sha256: 62f03d46f45bb1b9abab45ba7e2a806c8fc7940ab32032c00c2316f0a88fb428
-        size: 206290152
+        url: https://s3proxy-alp.cdn-zlib.sk/swfs_second_public_files/soft/desktop/Z-Library_3.3.3_amd64.deb
+        sha256: c43b23ed3457844312da1a5d51f7ff26924e69a4716e4d09af416c4c1d379232
+        size: 206355888
