@@ -7,37 +7,97 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: write        # commit the update to main
+  pull-requests: write   # open a PR when a human should look
+  actions: write         # start the build workflow
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Allows time for a VirusTotal scan of a file it has never seen.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
       # Looks for a newer .deb upstream. If it finds one, it downloads it and
       # rewrites the url / sha256 / size lines in the manifest.
       - name: Look for a newer upstream release
-        run: python3 -I scripts/update_manifest.py check
+        id: check
+        run: |
+          python3 -I scripts/update_manifest.py check
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No update found."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$(python3 -I scripts/update_manifest.py version)" >> "$GITHUB_OUTPUT"
+          fi
 
-      # The new version is NOT published straight away. A pull request is
-      # opened so you can look at it first. Merging it triggers the build.
-      - name: Open a pull request if the manifest changed
+      # Asks VirusTotal about the new file. Verdict is clean, flagged or
+      # unknown. Only "clean" is published without a human.
+      - name: Scan the new file with VirusTotal
+        id: vt
+        if: steps.check.outputs.changed == 'true'
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          read -r URL SHA < <(python3 -I scripts/update_manifest.py info)
+          python3 -I scripts/virustotal_check.py "$URL" "$SHA"
+
+      # CLEAN: commit to main and start the build.
+      # A push made by this workflow does not start other workflows on its
+      # own (a GitHub rule), so the build is started explicitly.
+      - name: Publish automatically (VirusTotal says clean)
+        if: steps.check.outputs.changed == 'true' && steps.vt.outputs.verdict == 'clean'
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+          ENGINES: ${{ steps.vt.outputs.engines }}
+          VT_LINK: ${{ steps.vt.outputs.link }}
         run: |
-          if git diff --quiet; then
-            echo "No update found."
-            exit 0
-          fi
-          VERSION=$(python3 -I scripts/update_manifest.py version)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update Z-Library to $VERSION" \
+            -m "VirusTotal: 0 of $ENGINES engines flagged it. $VT_LINK"
+          git push origin HEAD:main
+          gh workflow run build.yml --ref main
+          echo "Published $VERSION. The build has been started."
+
+      # FLAGGED or UNKNOWN: open a pull request so you decide.
+      # Safe to run again: if a PR for this version is already open, the
+      # branch is refreshed and no second PR is opened.
+      - name: Ask for a review instead
+        if: steps.check.outputs.changed == 'true' && steps.vt.outputs.verdict != 'clean'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+          VERDICT: ${{ steps.vt.outputs.verdict }}
+          BAD: ${{ steps.vt.outputs.bad }}
+          ENGINES: ${{ steps.vt.outputs.engines }}
+          NOTE: ${{ steps.vt.outputs.note }}
+          VT_LINK: ${{ steps.vt.outputs.link }}
+        run: |
           BRANCH="update/$VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
+          git checkout -B "$BRANCH"
           git commit -am "Update Z-Library to $VERSION"
-          git push origin "$BRANCH"
+
+          # --force replaces an older copy of this branch left by an earlier
+          # run. It only ever touches update/* branches, never main.
+          git push --force origin "$BRANCH"
+
+          OPEN=$(gh pr list --head "$BRANCH" --state open --json number --jq 'length')
+          if [ "$OPEN" != "0" ]; then
+            echo "A pull request for $VERSION is already open. Branch refreshed."
+            exit 0
+          fi
+
           gh pr create \
-            --title "Update Z-Library to $VERSION" \
-            --body "A newer upstream .deb was found. The new SHA-256 was computed by this workflow from a download, so it only proves the file did not change AFTER this moment. Review before merging; merging publishes it."
+            --head "$BRANCH" \
+            --title "Update Z-Library to $VERSION (needs review)" \
+            --body "VirusTotal verdict: **$VERDICT** ($BAD of $ENGINES engines flagged it). $NOTE
+
+          Report: $VT_LINK
+
+          This was NOT published automatically. Look at the report. Merge to publish, or close to skip this version."
