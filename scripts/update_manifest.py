@@ -6,6 +6,7 @@ Commands:
 	               it, work out its SHA-256 and size, and rewrite the url,
 	               sha256 and size lines in the manifest.
 	version        Print the version currently written in the manifest.
+	info           Print the manifest's URL and SHA-256, separated by a space.
 	set URL FILE   Point the manifest at URL, using FILE (a local copy of that
 	               .deb) to work out the hash and size. Handy for manual updates.
 
@@ -175,6 +176,11 @@ def main():
 		cmd_check()
 	elif args == ["version"]:
 		print("%d.%d.%d" % parse_version(current_url()))
+	elif args == ["info"]:
+		matches = SHA_RE.findall(read_manifest())
+		if len(matches) != 1:
+			sys.exit("ERROR: expected exactly one 'sha256:' line in the manifest.")
+		print(current_url(), matches[0][1])
 	elif len(args) == 3 and args[0] == "set":
 		cmd_set(args[1], args[2])
 	else:
